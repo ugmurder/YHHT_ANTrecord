@@ -1,4 +1,4 @@
-.github/workflows/supabase-keepalive.yml
+
 name: Supabase 保活
 
 # 每天定时向 Supabase 发一次真实查询，避免免费项目因 7 天无活动被暂停。
