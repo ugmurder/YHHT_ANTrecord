@@ -1,0 +1,69 @@
+.github/workflows/supabase-keepalive.yml
+name: Supabase 保活
+
+# 每天定时向 Supabase 发一次真实查询，避免免费项目因 7 天无活动被暂停。
+# 时间用 UTC（比北京时间慢 8 小时）：下面这行 = 每天北京时间 04:00
+
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:        # 允许在 Actions 页面手动点一下立即运行
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 查询 antennas 表
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          set -u
+
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_KEY:-}" ]; then
+            echo "::error::缺少 Secrets。请到 Settings → Secrets and variables → Actions 添加 SUPABASE_URL 和 SUPABASE_KEY"
+            exit 1
+          fi
+
+          # 去掉末尾斜杠，避免拼出 //rest/v1
+          BASE="${SUPABASE_URL%/}"
+
+          echo "请求：${BASE}/rest/v1/antennas?select=id&limit=1"
+
+          CODE=$(curl -sS --max-time 30 \
+            -o /tmp/resp.json -w '%{http_code}' \
+            "${BASE}/rest/v1/antennas?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}") || CODE="000"
+
+          echo "HTTP 状态码：${CODE}"
+          echo "返回内容：$(head -c 300 /tmp/resp.json 2>/dev/null)"
+
+          if [ "${CODE}" = "200" ]; then
+            echo "✅ 保活成功，项目处于活跃状态"
+            exit 0
+          fi
+
+          if [ "${CODE}" = "401" ]; then
+            echo "::error::HTTP 401 —— key 不正确或已轮换，请更新 SUPABASE_KEY 这个 Secret"
+          elif [ "${CODE}" = "404" ]; then
+            echo "::error::HTTP 404 —— URL 或表名不对，检查 SUPABASE_URL 是否只到 .supabase.co"
+          elif [ "${CODE}" = "000" ]; then
+            echo "::error::请求没发出去 —— 网络超时或域名解析失败"
+          else
+            echo "::error::保活请求失败，HTTP ${CODE}"
+          fi
+          exit 1
+
+      - name: 项目被暂停时的提示
+        if: failure()
+        run: |
+          echo "### 保活失败" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "如果错误是 401/404，先检查 Secrets 配置。" >> $GITHUB_STEP_SUMMARY
+          echo "如果 Supabase 控制台显示项目为 **Paused**，点 **Resume project** 手动恢复。" >> $GITHUB_STEP_SUMMARY
