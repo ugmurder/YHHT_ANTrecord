@@ -275,7 +275,7 @@
    SUPABASE_ANON_KEY : Project Settings → API 里的 anon / public key
    填好保存后刷新页面，右上角会变成「已连接云端」
    ============================================================ */
-const SUPABASE_URL      = 'https://kwgflbdwhzxkoejpdlqa.supabase.co/rest/v1/';
+const SUPABASE_URL      = 'https://kwgflbdwhzxkoejpdlqa.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_N58P5nWIcNpRJ68tf6bbxg_P1FXH16k';
 
 
@@ -287,7 +287,30 @@ let sb = null;
 let mode = 'demo';          // 'cloud' | 'demo'
 let loadError = '';
 
-const isConfigured = () => /^https?:\/\/.+/.test(SUPABASE_URL.trim()) && SUPABASE_ANON_KEY.trim().length > 20;
+/* 自动清理常见的 URL 填写错误：末尾斜杠、误加的 /rest/v1 */
+function cleanUrl(raw){
+  let u = String(raw || '').trim();
+  u = u.replace(/\/+$/, '');
+  u = u.replace(/\/rest\/v1.*$/i, '');
+  u = u.replace(/\/+$/, '');
+  return u;
+}
+/* URL 必须是 https://xxxx.supabase.co 这种纯域名，不能带任何路径 */
+function urlProblem(u){
+  if (!/^https?:\/\//i.test(u)) return 'URL 必须以 https:// 开头';
+  try{
+    const p = new URL(u).pathname;
+    if (p && p !== '/') return 'URL 后面多了路径「' + p + '」，应该只填 https://项目ID.supabase.co';
+  }catch(e){
+    return 'URL 格式无法解析，请检查是否有多余字符';
+  }
+  return '';
+}
+
+const SB_URL = cleanUrl(SUPABASE_URL);
+const SB_KEY = String(SUPABASE_ANON_KEY || '').trim();
+
+const isConfigured = () => /^https?:\/\/.+/.test(SB_URL) && SB_KEY.length > 20;
 
 function initSupabase(){
   if (!isConfigured()) return;
@@ -295,12 +318,40 @@ function initSupabase(){
     loadError = 'Supabase SDK 未能加载，请检查网络后刷新。';
     return;
   }
+  const bad = urlProblem(SB_URL);
+  if (bad){
+    loadError = bad;
+    return;
+  }
   try{
-    sb = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim());
+    sb = window.supabase.createClient(SB_URL, SB_KEY);
     mode = 'cloud';
   }catch(err){
     loadError = 'Supabase 初始化失败：' + (err.message || err);
   }
+}
+
+/* 把 Supabase 的原始报错翻译成能看懂的话 */
+function explain(err){
+  const msg = (err && err.message) || String(err || '');
+  const code = (err && err.code) || '';
+  if (/Invalid path specified in request URL/i.test(msg) || code === 'PGRST125'){
+    return '请求地址不对（PGRST125）。SUPABASE_URL 只能填 https://项目ID.supabase.co，'
+      + '不能带 /rest/v1，也不能带控制台地址。当前值：' + (SB_URL || '（空）');
+  }
+  if (/Could not find the table/i.test(msg) || code === 'PGRST205'){
+    return '数据库里找不到这张表。请先在 Supabase 的 SQL Editor 里执行建表脚本。';
+  }
+  if (/Invalid API key/i.test(msg) || /JWT/i.test(msg)){
+    return 'API Key 不正确。请确认填的是 Publishable key（sb_publishable_ 开头），且没有多余空格。';
+  }
+  if (/row-level security/i.test(msg)){
+    return '被行级权限拦住了。请在 SQL Editor 里执行建表脚本中的 RLS 策略部分。';
+  }
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)){
+    return '网络请求失败。可能是网络不通，或 Supabase 正在维护。';
+  }
+  return msg;
 }
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID()
@@ -346,8 +397,8 @@ const api = {
         sb.from('antennas').select('*').order('created_at', { ascending:true }),
         sb.from('milestones').select('*').order('date', { ascending:true })
       ]);
-      if (a.error) throw new Error('读取天线表失败：' + a.error.message);
-      if (m.error) throw new Error('读取节点表失败：' + m.error.message);
+      if (a.error) throw new Error('读取天线表失败：' + explain(a.error));
+      if (m.error) throw new Error('读取节点表失败：' + explain(m.error));
       return { antennas: a.data || [], milestones: m.data || [] };
     }
     let data = demoStore.read();
@@ -358,7 +409,7 @@ const api = {
   async createAntenna(payload){
     if (mode === 'cloud'){
       const { data, error } = await sb.from('antennas').insert(payload).select().single();
-      if (error) throw new Error('新增失败：' + error.message);
+      if (error) throw new Error('操作失败：' + explain(error));
       return data;
     }
     const row = { id: uid(), created_at: new Date().toISOString(), ...payload };
