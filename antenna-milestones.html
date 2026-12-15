@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天线研制节点管理</title>
+<style>
+  :root{
+    --bg:#f4f6f8;
+    --card:#ffffff;
+    --line:#e3e7ec;
+    --line-soft:#eef1f4;
+    --text:#141a22;
+    --text-2:#5a6473;
+    --text-3:#8b94a3;
+    --accent:#2563eb;
+    --accent-hover:#1d4fd7;
+    --accent-soft:#eaf0ff;
+    --danger:#d92d20;
+    --danger-soft:#fef3f2;
+    --radius:12px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,p{margin:0;}
+  button{font-family:inherit;}
+  .mono{font-family:"SF Mono",SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace;font-variant-numeric:tabular-nums;}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    height:58px;background:var(--card);border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;position:sticky;top:0;z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:10px;}
+  .logo{
+    width:22px;height:22px;border-radius:6px;background:var(--accent);
+    position:relative;flex:none;
+  }
+  .logo::after{
+    content:"";position:absolute;inset:5px;border:1.5px solid #fff;border-radius:50%;
+  }
+  .brand h1{font-size:15px;font-weight:600;letter-spacing:.2px;}
+  .topbar-right{display:flex;align-items:center;gap:10px;}
+
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12px;padding:4px 10px;border-radius:20px;
+    background:var(--line-soft);color:var(--text-2);white-space:nowrap;
+  }
+  .badge .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none;}
+  .badge.online{background:#ecfdf3;color:#067647;}
+  .badge.online .dot{background:#12b76a;}
+  .badge.demo{background:#fffaeb;color:#b54708;}
+  .badge.demo .dot{background:#f79009;}
+  .badge.error{background:var(--danger-soft);color:var(--danger);}
+  .badge.error .dot{background:var(--danger);}
+
+  /* ---------- 按钮 ---------- */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:34px;padding:0 14px;border-radius:8px;border:1px solid var(--line);
+    background:var(--card);color:var(--text);font-size:13px;cursor:pointer;
+    transition:background .15s,border-color .15s,color .15s;
+    white-space:nowrap;
+  }
+  .btn:hover{background:#f7f8fa;}
+  .btn:active{transform:translateY(.5px);}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .btn-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);}
+  .btn-ghost{border-color:transparent;background:transparent;color:var(--text-2);}
+  .btn-ghost:hover{background:var(--line-soft);color:var(--text);}
+  .btn-danger{color:var(--danger);}
+  .btn-danger:hover{background:var(--danger-soft);border-color:#fda29b;}
+  .btn-block{width:100%;}
+  .btn-sm{height:28px;padding:0 10px;font-size:12px;border-radius:7px;}
+
+  /* ---------- 布局 ---------- */
+  .layout{display:flex;height:calc(100vh - 58px);overflow:hidden;}
+  .sidebar{
+    width:308px;flex:none;background:var(--card);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .sidebar-head{padding:14px 14px 12px;border-bottom:1px solid var(--line-soft);display:flex;flex-direction:column;gap:10px;}
+  .input{
+    width:100%;height:34px;padding:0 11px;border:1px solid var(--line);border-radius:8px;
+    background:var(--card);color:var(--text);font-size:13px;font-family:inherit;outline:none;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  .input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
+  .input::placeholder{color:var(--text-3);}
+  textarea.input{height:auto;padding:9px 11px;resize:vertical;line-height:1.6;}
+
+  .list{flex:1;overflow-y:auto;padding:6px 8px 16px;}
+  .list-empty{padding:32px 16px;text-align:center;color:var(--text-3);font-size:13px;line-height:1.8;}
+
+  .item{
+    padding:10px 12px;border-radius:9px;cursor:pointer;margin-bottom:2px;
+    border-left:3px solid transparent;transition:background .12s;
+  }
+  .item:hover{background:#f7f8fa;}
+  .item.active{background:var(--accent-soft);border-left-color:var(--accent);}
+  .item-name{font-size:13.5px;font-weight:500;line-height:1.45;margin-bottom:3px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .item.active .item-name{color:var(--accent-hover);}
+  .item-meta{font-size:12px;color:var(--text-3);display:flex;gap:8px;align-items:center;}
+  .item-meta .sep{width:1px;height:10px;background:var(--line);}
+
+  /* ---------- 详情 ---------- */
+  .detail{flex:1;overflow-y:auto;}
+  .detail-inner{max-width:860px;margin:0 auto;padding:26px 32px 80px;}
+
+  .banner{
+    display:flex;gap:10px;align-items:flex-start;
+    padding:11px 14px;border-radius:10px;font-size:12.5px;line-height:1.65;
+    background:#fffaeb;color:#7a4a06;border:1px solid #fedf89;margin-bottom:20px;
+  }
+  .banner.err{background:var(--danger-soft);color:#912018;border-color:#fda29b;}
+  .banner b{font-weight:600;}
+  .banner .link{color:inherit;text-decoration:underline;cursor:pointer;font-weight:500;}
+
+  .ant-head{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:6px;}
+  .ant-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
+  .ant-name{font-size:21px;font-weight:600;line-height:1.35;letter-spacing:.2px;}
+  .ant-actions{display:flex;gap:6px;flex:none;}
+  .ant-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center;}
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;
+    border-radius:6px;background:var(--line-soft);color:var(--text-2);font-size:12px;
+  }
+  .chip .k{color:var(--text-3);}
+  .chip.code{background:#f2f4f7;color:#344054;}
+
+  .sec-head{display:flex;align-items:center;justify-content:space-between;margin:24px 0 4px;}
+  .sec-title{font-size:13px;font-weight:600;color:var(--text-2);letter-spacing:.4px;}
+  .sec-count{font-size:12px;color:var(--text-3);margin-left:8px;font-weight:400;}
+
+  /* ---------- 时间线 ---------- */
+  .timeline{margin-top:6px;}
+  .ms{
+    display:grid;grid-template-columns:132px 26px 1fr auto;
+    align-items:center;min-height:44px;padding:2px 0;
+  }
+  .ms:hover{background:#fafbfc;}
+  .ms-date{font-size:12.5px;color:var(--text-2);white-space:nowrap;letter-spacing:.2px;}
+  .ms-rail{position:relative;height:100%;display:flex;align-items:center;justify-content:center;}
+  .ms-rail::before{content:"";position:absolute;left:50%;width:1px;background:var(--line);top:0;bottom:0;}
+  .ms:first-child .ms-rail::before{top:50%;}
+  .ms:last-child .ms-rail::before{bottom:50%;}
+  .ms:only-child .ms-rail::before{display:none;}
+  .ms-dot{
+    width:7px;height:7px;border-radius:50%;background:#fff;border:1.5px solid #c3cbd6;
+    position:relative;z-index:1;flex:none;
+  }
+  .ms:hover .ms-dot{border-color:var(--accent);background:var(--accent-soft);}
+  .ms-title{font-size:13.5px;line-height:1.55;padding:9px 8px 9px 0;color:var(--text);word-break:break-word;}
+  .ms-ops{display:flex;gap:2px;opacity:0;transition:opacity .12s;padding-right:4px;}
+  .ms:hover .ms-ops{opacity:1;}
+  .ms-ops button{
+    height:26px;padding:0 8px;border:none;background:transparent;border-radius:6px;
+    font-size:12px;color:var(--text-3);cursor:pointer;
+  }
+  .ms-ops button:hover{background:var(--line-soft);color:var(--text);}
+  .ms-ops button.del:hover{background:var(--danger-soft);color:var(--danger);}
+
+  .ms.editing{background:var(--accent-soft);}
+  .ms.editing .ms-rail::before{background:#c9d8ff;}
+  .ms-edit{grid-column:1 / -1;display:flex;gap:8px;align-items:center;padding:8px 0 8px 0;}
+  .ms-edit input.date{width:150px;flex:none;}
+  .ms-edit input.txt{flex:1;}
+
+  /* ---------- 添加节点 ---------- */
+  .add-box{
+    margin-top:16px;padding:14px;border:1px dashed #cfd6e0;border-radius:10px;
+    background:#fbfcfd;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+  }
+  .add-box input.date{width:150px;flex:none;}
+  .add-box input.txt{flex:1;min-width:180px;}
+
+  .empty-state{
+    height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:var(--text-3);gap:14px;padding:40px;text-align:center;
+  }
+  .empty-state .icon{
+    width:52px;height:52px;border-radius:14px;background:var(--line-soft);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .empty-state .icon svg{width:24px;height:24px;stroke:var(--text-3);fill:none;stroke-width:1.6;}
+  .empty-state h3{font-size:14px;font-weight:500;color:var(--text-2);}
+  .empty-state p{font-size:13px;line-height:1.7;max-width:320px;}
+
+  /* ---------- 弹窗 ---------- */
+  .overlay{
+    position:fixed;inset:0;background:rgba(16,24,40,.42);z-index:100;
+    display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  .overlay[hidden]{display:none;}
+  .modal{
+    background:var(--card);border-radius:14px;width:100%;max-width:440px;
+    box-shadow:0 20px 48px rgba(16,24,40,.18);overflow:hidden;
+    animation:pop .16s ease-out;
+  }
+  .modal.wide{max-width:680px;}
+  @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.99);}to{opacity:1;transform:none;}}
+  .modal-head{padding:18px 22px 0;}
+  .modal-head h2{font-size:15px;font-weight:600;}
+  .modal-head p{font-size:12.5px;color:var(--text-3);margin-top:4px;}
+  .modal-body{padding:18px 22px 4px;display:flex;flex-direction:column;gap:14px;}
+  .modal-foot{padding:16px 22px 20px;display:flex;justify-content:flex-end;gap:8px;}
+  .field{display:flex;flex-direction:column;gap:6px;}
+  .field label{font-size:12.5px;color:var(--text-2);font-weight:500;}
+  .field label .req{color:var(--danger);margin-left:2px;}
+  .field .hint{font-size:11.5px;color:var(--text-3);}
+  .sql{
+    background:#0f172a;color:#dbe4f0;border-radius:10px;padding:14px 16px;
+    font-family:"SF Mono",Consolas,monospace;font-size:11.5px;line-height:1.7;
+    max-height:340px;overflow:auto;white-space:pre;margin:0;
+  }
+  .err-text{font-size:12px;color:var(--danger);min-height:16px;}
+
+  @media (max-width:820px){
+    .layout{flex-direction:column;height:auto;overflow:visible;}
+    .sidebar{width:100%;border-right:none;border-bottom:1px solid var(--line);max-height:38vh;}
+    .detail{overflow:visible;}
+    .detail-inner{padding:20px 18px 60px;}
+    .ms{grid-template-columns:1fr auto;gap:0 8px;}
+    .ms-rail{display:none;}
+    .ms-date{grid-column:1;font-size:12px;padding-top:8px;}
+    .ms-title{grid-column:1;padding:0 0 8px;}
+    .ms-ops{grid-column:2;grid-row:1 / span 2;opacity:1;align-self:center;}
+    .add-box{flex-direction:column;align-items:stretch;}
+    .add-box input.date{width:100%;}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"></span>
+    <h1>天线研制节点管理</h1>
+  </div>
+  <div class="topbar-right">
+    <span id="mode-badge" class="badge"><span class="dot"></span><span id="mode-text">检测中</span></span>
+    <button class="btn btn-ghost btn-sm" data-action="show-sql">建表脚本</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <input id="search" class="input" type="search" placeholder="搜索天线名称或编号">
+      <button class="btn btn-primary btn-block" data-action="new-antenna">+ 新增天线</button>
+    </div>
+    <div id="antenna-list" class="list"></div>
+  </aside>
+  <section id="detail" class="detail"></section>
+</div>
+
+<div id="overlay" class="overlay" hidden>
+  <div id="modal" class="modal"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ============================================================
+   ① 配置区 —— 只需要改这两行
+   ------------------------------------------------------------
+   SUPABASE_URL      : 形如 https://abcdefgh.supabase.co
+   SUPABASE_ANON_KEY : Project Settings → API 里的 anon / public key
+   填好保存后刷新页面，右上角会变成「已连接云端」
+   ============================================================ */
+const SUPABASE_URL      = '';
+const SUPABASE_ANON_KEY = '';
+
+
+/* ============================================================
+   ② 数据层
+   ============================================================ */
+const DEMO_KEY = 'antenna_milestones_demo_v1';
+let sb = null;
+let mode = 'demo';          // 'cloud' | 'demo'
+let loadError = '';
+
+const isConfigured = () => /^https?:\/\/.+/.test(SUPABASE_URL.trim()) && SUPABASE_ANON_KEY.trim().length > 20;
+
+function initSupabase(){
+  if (!isConfigured()) return;
+  if (!window.supabase || !window.supabase.createClient){
+    loadError = 'Supabase SDK 未能加载，请检查网络后刷新。';
+    return;
+  }
+  try{
+    sb = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim());
+    mode = 'cloud';
+  }catch(err){
+    loadError = 'Supabase 初始化失败：' + (err.message || err);
+  }
+}
+
+const uid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9));
+
+const demoStore = {
+  read(){
+    try{
+      const raw = localStorage.getItem(DEMO_KEY);
+      if (raw) return JSON.parse(raw);
+    }catch(e){}
+    return null;
+  },
+  write(data){
+    try{ localStorage.setItem(DEMO_KEY, JSON.stringify(data)); }catch(e){}
+  },
+  seed(){
+    const id = uid();
+    const rows = [
+      ['2025-09-25','完成天线技术状态确认审查'],
+      ['2025-11-28','天线零件齐套'],
+      ['2026-01-19','完成天线装配'],
+      ['2026-01-20','完成天线端口特性测试'],
+      ['2026-02-09','完成天线辐射特性测试'],
+      ['2026-04-20','天线热循环试验'],
+      ['2026-04-24','天线热循环试验后端口复测'],
+      ['2026-05-20','天线验收级力学试验'],
+      ['2026-06-01','天线力学试验后端口复测'],
+      ['2026-06-09','天线检验'],
+      ['2026-06-10','天线入库']
+    ];
+    return {
+      antennas: [{ id, name:'S 波段测控天线', category:'测控天线', code:'TX-001', created_at:new Date().toISOString() }],
+      milestones: rows.map(([date,title]) => ({ id:uid(), antenna_id:id, date, title }))
+    };
+  }
+};
+
+const api = {
+  async loadAll(){
+    if (mode === 'cloud'){
+      const [a, m] = await Promise.all([
+        sb.from('antennas').select('*').order('created_at', { ascending:true }),
+        sb.from('milestones').select('*').order('date', { ascending:true })
+      ]);
+      if (a.error) throw new Error('读取天线表失败：' + a.error.message);
+      if (m.error) throw new Error('读取节点表失败：' + m.error.message);
+      return { antennas: a.data || [], milestones: m.data || [] };
+    }
+    let data = demoStore.read();
+    if (!data){ data = demoStore.seed(); demoStore.write(data); }
+    return data;
+  },
+
+  async createAntenna(payload){
+    if (mode === 'cloud'){
+      const { data, error } = await sb.from('antennas').insert(payload).select().single();
+      if (error) throw new Error('新增失败：' + error.message);
+      return data;
+    }
+    const row = { id: uid(), created_at: new Date().toISOString(), ...payload };
+    const data = demoStore.read() || { antennas:[], milestones:[] };
+    data.antennas.push(row);
+    demoStore.write(data);
+    return row;
+  },
+
+  async updateAntenna(id, payload){
+    if (mode === 'cloud'){
+      const { data, error } = await sb.from('antennas').update(payload).eq('id', id).select().single();
+      if (error) throw new Error('保存失败：' + error.message);
+      return data;
+    }
+    const data = demoStore.read();
+    const row = data.antennas.find(x => x.id === id);
+    if (row) Object.assign(row, payload);
+    demoStore.write(data);
+    return row;
+  },
+
+  async deleteAntenna(id){
+    if (mode === 'cloud'){
+      const { error } = await sb.from('antennas').delete().eq('id', id);
+      if (error) throw new Error('删除失败：' + error.message);
+      return;
+    }
+    const data = demoStore.read();
+    data.antennas = data.antennas.filter(x => x.id !== id);
+    data.milestones = data.milestones.filter(x => x.antenna_id !== id);
+    demoStore.write(data);
+  },
+
+  async createMilestone(payload){
+    if (mode === 'cloud'){
+      const { data, error } = await sb.from('milestones').insert(payload).select().single();
+      if (error) throw new Error('新增节点失败：' + error.message);
+      return data;
+    }
+    const row = { id: uid(), ...payload };
+    const data = demoStore.read();
+    data.milestones.push(row);
+    demoStore.write(data);
+    return row;
+  },
+
+  async updateMilestone(id, payload){
+    if (mode === 'cloud'){
+      const { data, error } = await sb.from('milestones').update(payload).eq('id', id).select().single();
+      if (error) throw new Error('保存节点失败：' + error.message);
+      return data;
+    }
+    const data = demoStore.read();
+    const row = data.milestones.find(x => x.id === id);
+    if (row) Object.assign(row, payload);
+    demoStore.write(data);
+    return row;
+  },
+
+  async deleteMilestone(id){
+    if (mode === 'cloud'){
+      const { error } = await sb.from('milestones').delete().eq('id', id);
+      if (error) throw new Error('删除节点失败：' + error.message);
+      return;
+    }
+    const data = demoStore.read();
+    data.milestones = data.milestones.filter(x => x.id !== id);
+    demoStore.write(data);
+  }
+};
+
+
+/* ============================================================
+   ③ 状态与工具
+   ============================================================ */
+const state = {
+  antennas: [],
+  milestones: [],
+  selectedId: null,
+  query: '',
+  editingMsId: null,
+  newDate: '',
+  busy: false
+};
+
+const $  = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]
+  ));
+}
+function fmtDate(d){
+  if (!d) return '';
+  const s = String(d).slice(0, 10).split('-');
+  if (s.length !== 3) return String(d);
+  return s[0] + '年' + s[1] + '月' + s[2] + '日';
+}
+function today(){
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+function msOf(id){
+  return state.milestones
+    .filter(m => m.antenna_id === id)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+function currentAntenna(){
+  return state.antennas.find(a => a.id === state.selectedId) || null;
+}
+
+/* ============================================================
+   ④ 渲染
+   ============================================================ */
+function renderModeBadge(){
+  const badge = $('#mode-badge');
+  const text  = $('#mode-text');
+  badge.className = 'badge';
+  if (loadError){
+    badge.classList.add('error');
+    text.textContent = '连接异常';
+  }else if (mode === 'cloud'){
+    badge.classList.add('online');
+    text.textContent = '已连接云端';
+  }else{
+    badge.classList.add('demo');
+    text.textContent = '演示模式';
+  }
+}
+
+function renderList(){
+  const box = $('#antenna-list');
+  const q = state.query.trim().toLowerCase();
+  const items = state.antennas.filter(a => {
+    if (!q) return true;
+    return (a.name || '').toLowerCase().includes(q)
+        || (a.code || '').toLowerCase().includes(q)
+        || (a.category || '').toLowerCase().includes(q);
+  });
+
+  if (!items.length){
+    box.innerHTML = '<div class="list-empty">'
+      + (state.antennas.length ? '没有匹配的天线' : '还没有天线记录<br>点击上方「新增天线」开始')
+      + '</div>';
+    return;
+  }
+
+  box.innerHTML = items.map(a => {
+    const n = msOf(a.id).length;
+    const meta = [];
+    if (a.code) meta.push('<span class="mono">' + esc(a.code) + '</span>');
+    if (a.category) meta.push('<span>' + esc(a.category) + '</span>');
+    meta.push('<span>' + n + ' 个节点</span>');
+    return '<div class="item' + (a.id === state.selectedId ? ' active' : '') + '" data-action="select" data-id="' + a.id + '">'
+      + '<div class="item-name">' + esc(a.name) + '</div>'
+      + '<div class="item-meta">' + meta.join('<span class="sep"></span>') + '</div>'
+      + '</div>';
+  }).join('');
+}
+
+function renderDetail(){
+  const box = $('#detail');
+  const a = currentAntenna();
+
+  if (!a){
+    box.innerHTML = '<div class="empty-state">'
+      + '<div class="icon"><svg viewBox="0 0 24 24"><path d="M4 18h16M12 4v10M12 4l-5 5M12 4l5 5"/></svg></div>'
+      + '<h3>选择或新增一条天线记录</h3>'
+      + '<p>左侧列表展示全部天线。选中后可查看、增删、修改该天线的研制完成节点。</p>'
+      + '</div>';
+    return;
+  }
+
+  const list = msOf(a.id);
+  let banner = '';
+  if (loadError){
+    banner = '<div class="banner err"><div>⚠ <b>' + esc(loadError) + '</b></div></div>';
+  }else if (mode === 'demo'){
+    banner = '<div class="banner"><div>当前为<b>演示模式</b>，数据只保存在这台设备的浏览器里。'
+      + '在文件顶部的 <span class="mono">SUPABASE_URL</span> 和 <span class="mono">SUPABASE_ANON_KEY</span> 填入你的配置后刷新，即可云端保存。'
+      + ' <span class="link" data-action="show-sql">查看建表脚本</span></div></div>';
+  }
+
+  const rows = list.map(m => {
+    if (m.id === state.editingMsId){
+      return '<div class="ms editing" data-ms="' + m.id + '">'
+        + '<div class="ms-edit">'
+        +   '<input class="input date" type="date" value="' + esc(String(m.date).slice(0,10)) + '" data-field="date">'
+        +   '<input class="input txt" type="text" value="' + esc(m.title) + '" data-field="title">'
+        +   '<button class="btn btn-primary btn-sm" data-action="save-ms" data-id="' + m.id + '">保存</button>'
+        +   '<button class="btn btn-sm" data-action="cancel-ms">取消</button>'
+        + '</div></div>';
+    }
+    return '<div class="ms" data-ms="' + m.id + '">'
+      + '<div class="ms-date mono">' + fmtDate(m.date) + '</div>'
+      + '<div class="ms-rail"><span class="ms-dot"></span></div>'
+      + '<div class="ms-title">' + esc(m.title) + '</div>'
+      + '<div class="ms-ops">'
+      +   '<button data-action="edit-ms" data-id="' + m.id + '">编辑</button>'
+      +   '<button class="del" data-action="delete-ms" data-id="' + m.id + '">删除</button>'
+      + '</div></div>';
+  }).join('');
+
+  box.innerHTML = '<div class="detail-inner">'
+    + banner
+    + '<div class="ant-head">'
+    +   '<div class="ant-title-row">'
+    +     '<div class="ant-name">' + esc(a.name) + '</div>'
+    +     '<div class="ant-actions">'
+    +       '<button class="btn btn-sm" data-action="edit-antenna" data-id="' + a.id + '">编辑</button>'
+    +       '<button class="btn btn-sm btn-danger" data-action="delete-antenna" data-id="' + a.id + '">删除</button>'
+    +     '</div>'
+    +   '</div>'
+    +   '<div class="ant-meta">'
+    +     (a.code ? '<span class="chip code"><span class="k">编号</span><span class="mono">' + esc(a.code) + '</span></span>' : '')
+    +     (a.category ? '<span class="chip"><span class="k">种类</span>' + esc(a.category) + '</span>' : '')
+    +     '<span class="chip"><span class="k">节点</span>' + list.length + ' 项</span>'
+    +   '</div>'
+    + '</div>'
+    + '<div class="sec-head"><div class="sec-title">研制完成节点<span class="sec-count">按日期先后排列</span></div></div>'
+    + (list.length
+        ? '<div class="timeline">' + rows + '</div>'
+        : '<div class="list-empty" style="padding:26px 0">暂无节点，在下方添加第一条</div>')
+    + '<div class="add-box">'
+    +   '<input class="input date" type="date" id="new-date" value="' + (state.newDate || today()) + '">'
+    +   '<input class="input txt" type="text" id="new-title" placeholder="填写完成事项，如：完成天线装配">'
+    +   '<button class="btn btn-primary" data-action="add-ms">添加节点</button>'
+    + '</div>'
+    + '<div class="err-text" id="inline-err" style="margin-top:8px"></div>'
+    + '</div>';
+}
+
+function renderAll(){
+  renderModeBadge();
+  renderList();
+  renderDetail();
+}
+
+function setErr(msg){
+  const el = $('#inline-err');
+  if (el) el.textContent = msg || '';
+}
+
+async function refresh(keepSelection = true){
+  try{
+    const data = await api.loadAll();
+    state.antennas   = data.antennas || [];
+    state.milestones = data.milestones || [];
+    if (!keepSelection || !state.antennas.some(a => a.id === state.selectedId)){
+      state.selectedId = state.antennas.length ? state.antennas[0].id : null;
+    }
+    loadError = '';
+  }catch(err){
+    loadError = err.message || String(err);
+  }
+  renderAll();
+}
+
+
+/* ============================================================
+   ⑤ 弹窗
+   ============================================================ */
+function openModal(html, wide){
+  const modal = $('#modal');
+  modal.className = 'modal' + (wide ? ' wide' : '');
+  modal.innerHTML = html;
+  $('#overlay').hidden = false;
+  const first = modal.querySelector('input,textarea');
+  if (first) setTimeout(() => first.focus(), 30);
+}
+function closeModal(){
+  $('#overlay').hidden = true;
+  $('#modal').innerHTML = '';
+}
+
+function openAntennaModal(antenna){
+  const isEdit = !!antenna;
+  openModal(
+    '<div class="modal-head">'
+    + '<h2>' + (isEdit ? '编辑天线' : '新增天线') + '</h2>'
+    + '<p>' + (isEdit ? '修改名称、种类或编号' : '填写天线的基本信息，节点稍后添加') + '</p>'
+    + '</div>'
+    + '<div class="modal-body">'
+    + '<div class="field"><label>天线名称<span class="req">*</span></label>'
+    +   '<input class="input" id="f-name" type="text" placeholder="如：S 波段测控天线" value="' + esc(antenna ? antenna.name : '') + '"></div>'
+    + '<div class="field"><label>种类</label>'
+    +   '<input class="input" id="f-cat" type="text" list="cat-list" placeholder="如：测控天线、数传天线" value="' + esc(antenna ? antenna.category : '') + '">'
+    +   '<datalist id="cat-list">'
+    +     '<option value="测控天线"><option value="数传天线"><option value="导航天线">'
+    +     '<option value="通信天线"><option value="相控阵天线"><option value="反射面天线"><option value="喇叭天线">'
+    +   '</datalist></div>'
+    + '<div class="field"><label>编号</label>'
+    +   '<input class="input mono" id="f-code" type="text" placeholder="如：TX-001" value="' + esc(antenna ? antenna.code : '') + '">'
+    +   '<span class="hint">建议格式：型号缩写-序号</span></div>'
+    + '<div class="err-text" id="m-err"></div>'
+    + '</div>'
+    + '<div class="modal-foot">'
+    +   '<button class="btn" data-action="close-modal">取消</button>'
+    +   '<button class="btn btn-primary" data-action="save-antenna" data-id="' + (antenna ? antenna.id : '') + '">' + (isEdit ? '保存' : '创建') + '</button>'
+    + '</div>'
+  );
+}
+
+const SQL_TEXT = `-- 在 Supabase 控制台 → SQL Editor 中执行
+create table if not exists antennas (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null default '',
+  code text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists milestones (
+  id uuid primary key default gen_random_uuid(),
+  antenna_id uuid not null references antennas(id) on delete cascade,
+  date date not null,
+  title text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists milestones_antenna_idx
+  on milestones (antenna_id, date);
+
+alter table antennas   enable row level security;
+alter table milestones enable row level security;
+
+create policy "public access antennas" on antennas
+  for all to anon using (true) with check (true);
+
+create policy "public access milestones" on milestones
+  for all to anon using (true) with check (true);`;
+
+function openSqlModal(){
+  openModal(
+    '<div class="modal-head">'
+    + '<h2>建表脚本</h2>'
+    + '<p>首次使用前，在 Supabase 的 SQL Editor 里执行一次</p>'
+    + '</div>'
+    + '<div class="modal-body"><pre class="sql" id="sql-text">' + esc(SQL_TEXT) + '</pre>'
+    + '<div class="err-text" id="m-err"></div></div>'
+    + '<div class="modal-foot">'
+    +   '<button class="btn" data-action="close-modal">关闭</button>'
+    +   '<button class="btn btn-primary" data-action="copy-sql">复制脚本</button>'
+    + '</div>', true
+  );
+}
+
+
+/* ============================================================
+   ⑥ 交互
+   ============================================================ */
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+  const id = el.dataset.id;
+
+  try{
+    switch (action){
+
+      case 'select':
+        state.selectedId = id;
+        state.editingMsId = null;
+        renderAll();
+        break;
+
+      case 'new-antenna':
+        openAntennaModal(null);
+        break;
+
+      case 'edit-antenna': {
+        const a = state.antennas.find(x => x.id === id);
+        if (a) openAntennaModal(a);
+        break;
+      }
+
+      case 'save-antenna': {
+        const name = $('#f-name').value.trim();
+        const category = $('#f-cat').value.trim();
+        const code = $('#f-code').value.trim();
+        if (!name){
+          $('#m-err').textContent = '请填写天线名称';
+          $('#f-name').focus();
+          return;
+        }
+        const payload = { name, category, code };
+        if (id){
+          await api.updateAntenna(id, payload);
+          closeModal();
+          await refresh();
+        }else{
+          const row = await api.createAntenna(payload);
+          closeModal();
+          state.selectedId = row.id;
+          await refresh();
+        }
+        break;
+      }
+
+      case 'delete-antenna': {
+        const a = state.antennas.find(x => x.id === id);
+        if (!a) return;
+        const n = msOf(id).length;
+        if (!confirm('删除「' + a.name + '」？\n该天线的 ' + n + ' 个研制节点会一并删除，且无法恢复。')) return;
+        await api.deleteAntenna(id);
+        if (state.selectedId === id) state.selectedId = null;
+        await refresh();
+        break;
+      }
+
+      case 'add-ms': {
+        const a = currentAntenna();
+        if (!a) return;
+        const date = $('#new-date').value;
+        const title = $('#new-title').value.trim();
+        if (!date){ setErr('请选择日期'); return; }
+        if (!title){ setErr('请填写完成事项'); $('#new-title').focus(); return; }
+        setErr('');
+        state.newDate = date;
+        el.disabled = true;
+        await api.createMilestone({ antenna_id: a.id, date, title });
+        await refresh();
+        const t = $('#new-title');
+        if (t){ t.value = ''; t.focus(); }
+        break;
+      }
+
+      case 'edit-ms':
+        state.editingMsId = id;
+        renderDetail();
+        setTimeout(() => {
+          const row = document.querySelector('[data-ms="' + id + '"]');
+          const inp = row && row.querySelector('[data-field="title"]');
+          if (inp){ inp.focus(); inp.select(); }
+        }, 20);
+        break;
+
+      case 'cancel-ms':
+        state.editingMsId = null;
+        renderDetail();
+        break;
+
+      case 'save-ms': {
+        const row = document.querySelector('[data-ms="' + id + '"]');
+        if (!row) return;
+        const date = row.querySelector('[data-field="date"]').value;
+        const title = row.querySelector('[data-field="title"]').value.trim();
+        if (!date || !title){
+          alert('日期和事项都不能为空');
+          return;
+        }
+        await api.updateMilestone(id, { date, title });
+        state.editingMsId = null;
+        await refresh();
+        break;
+      }
+
+      case 'delete-ms': {
+        const m = state.milestones.find(x => x.id === id);
+        if (!m) return;
+        if (!confirm('删除节点「' + fmtDate(m.date) + ' ' + m.title + '」？')) return;
+        await api.deleteMilestone(id);
+        await refresh();
+        break;
+      }
+
+      case 'show-sql':
+        openSqlModal();
+        break;
+
+      case 'close-modal':
+        closeModal();
+        break;
+
+      case 'copy-sql': {
+        const text = $('#sql-text').textContent;
+        try{
+          await navigator.clipboard.writeText(text);
+          el.textContent = '已复制';
+          setTimeout(() => { el.textContent = '复制脚本'; }, 1600);
+        }catch(err){
+          $('#m-err').textContent = '复制失败，请手动选中文本复制';
+        }
+        break;
+      }
+    }
+  }catch(err){
+    const box = $('#m-err') || $('#inline-err');
+    if (box) box.textContent = err.message || String(err);
+    else alert(err.message || String(err));
+  }
+});
+
+$('#overlay').addEventListener('click', e => {
+  if (e.target.id === 'overlay') closeModal();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){
+    if (!$('#overlay').hidden) closeModal();
+    else if (state.editingMsId){ state.editingMsId = null; renderDetail(); }
+  }
+});
+
+$('#search').addEventListener('input', e => {
+  state.query = e.target.value;
+  renderList();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'new-title'){
+    e.preventDefault();
+    const btn = document.querySelector('[data-action="add-ms"]');
+    if (btn) btn.click();
+  }
+});
+
+
+/* ============================================================
+   ⑦ 启动
+   ============================================================ */
+(async function boot(){
+  initSupabase();
+  renderModeBadge();
+  await refresh();
+})();
+</script>
+</body>
+</html>
